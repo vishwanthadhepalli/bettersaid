@@ -47,7 +47,8 @@ def fake(monkeypatch, store):
 
     async def chat(messages, reasoning_effort="low", schema=None):
         state["calls"].append(messages)
-        return json.dumps(state["answers"][min(len(state["calls"]), len(state["answers"])) - 1])
+        answer = state["answers"][min(len(state["calls"]), len(state["answers"])) - 1]
+        return answer if isinstance(answer, str) else json.dumps(answer)
 
     async def tts(text, language):
         state["spoken"] = text
@@ -91,6 +92,12 @@ def test_a_turn_without_a_question_gets_one(fake):
     fake["answers"] = [{**ASK, "say": "I see."}]
     said = post().json()["messages"][0]["text"]
     assert said == f"I see. {agent.FALLBACK_QUESTION['en-IN']}"
+
+
+def test_garbled_reply_is_retried(fake):
+    fake["answers"] = ['{"ready": fal', json.dumps(ASK) + " }"]
+    assert post().status_code == 200
+    assert len(fake["calls"]) == 2
 
 
 def test_practice_gives_reply_and_one_tip(fake):

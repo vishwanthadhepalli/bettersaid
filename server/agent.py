@@ -29,6 +29,7 @@ FALLBACK_QUESTION = {
 }
 MAX_HISTORY = 12
 TIP_ATTEMPTS = 2
+JSON_ATTEMPTS = 2
 # One angle per round, so the tips do not repeat each other.
 ANGLES = (
     "how the {other} sees it: what worries them, and how to answer that worry up front",
@@ -142,11 +143,16 @@ def check_tip(quote: str, said: str) -> bool:
 async def _ask(model: type[BaseModel], messages: list[dict]):
     schema = model.model_json_schema()
     schema["additionalProperties"] = False
-    raw = await sarvam.chat(messages, schema=schema)
-    try:
-        return model.model_validate(json.loads(raw))
-    except ValueError as error:
-        raise sarvam.SarvamError(f"bad JSON from model: {type(error).__name__}") from error
+    for attempt in range(1, JSON_ATTEMPTS + 1):
+        raw = await sarvam.chat(messages, schema=schema)
+        try:
+            # Read the first JSON object and ignore any stray text around it.
+            found, _ = json.JSONDecoder().raw_decode(raw, max(raw.find("{"), 0))
+            return model.model_validate(found)
+        except ValueError as error:
+            log.warning("Unreadable reply from the model (attempt %s)", attempt)
+            problem = type(error).__name__
+    raise sarvam.SarvamError(f"bad JSON from model: {problem}")
 
 
 def _remember(session: Session, said: str, answered: str) -> None:
