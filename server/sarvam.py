@@ -13,8 +13,8 @@ TTS_LANGUAGES = {
 }  # fmt: skip
 
 
-# A soft, companion-style female voice.
-TTS_SPEAKER = "shalini_enhi_companion"
+# Kavitha, a conversational female voice (a Telugu persona that also speaks other languages).
+TTS_SPEAKER = "kavitha_te_conversation"
 TTS_PACE = 0.95
 
 
