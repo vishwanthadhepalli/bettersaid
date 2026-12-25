@@ -56,6 +56,8 @@ async def turn(
         raise HTTPException(400, "That session is not valid. Please start over.") from None
     if state.phase == "done":
         raise HTTPException(400, "You have finished three rounds. Please start over.")
+    if state.phase == "plan":
+        raise HTTPException(400, "Tap Start practice first.")
     data = await audio.read(MAX_AUDIO_BYTES + 1)
     if len(data) > MAX_AUDIO_BYTES:
         raise HTTPException(413, "That recording is too large.")

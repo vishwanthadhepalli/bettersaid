@@ -1,4 +1,4 @@
-"""The practice flow: intake questions -> role-play -> one tip, at most three rounds.
+"""The practice flow: questions -> a map of the talk -> role-play with one tip, three rounds.
 
 Code decides what happens next. The model only writes the words.
 """
@@ -10,7 +10,7 @@ import unicodedata
 import uuid
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from server import sarvam
 from server.memory import Habit, OtherKind, Topic
@@ -21,7 +21,7 @@ LANGUAGES = {
     "pa-IN": "Punjabi", "ta-IN": "Tamil", "te-IN": "Telugu",
 }  # fmt: skip
 MAX_ROUNDS = 3
-MAX_QUESTIONS = 1
+MAX_QUESTIONS = 2
 # Used if the model forgets to ask anything.
 FALLBACK_QUESTION = {
     "hi-IN": "अच्छा, कब की बात है और किस वजह से?",
@@ -48,11 +48,13 @@ class Message(BaseModel):
 class Session(BaseModel):
     """Held by the browser and sent back with every turn. Nothing is stored here."""
 
-    phase: Literal["intake", "practice", "done"] = "intake"
+    phase: Literal["intake", "plan", "practice", "done"] = "intake"
     round: int = Field(0, ge=0, le=MAX_ROUNDS)
     questions: int = Field(0, ge=0, le=MAX_QUESTIONS)
     other_person: str = Field("", max_length=200)
     situation: str = Field("", max_length=2000)
+    # The worry from the map that the person chose to practise.
+    focus: str = Field("", max_length=300)
     history: list[Message] = Field(default_factory=list, max_length=MAX_HISTORY)
     # Used to save memory: an id for this practice and two picks from fixed lists.
     id: str = Field(default_factory=lambda: uuid.uuid4().hex, pattern="^[0-9a-f]{32}$")
@@ -67,6 +69,23 @@ class Intake(BaseModel):
     situation: str
     other_kind: OtherKind
     topic: Topic
+
+
+class Branch(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    worry: str
+    say: str
+    why: str
+
+
+class Plan(BaseModel):
+    """The talk drawn as a small tree: goal, opening line, then likely pushbacks."""
+
+    intro: str
+    goal: str
+    opening: str
+    branches: list[Branch] = Field(min_length=2, max_length=3)
 
 
 class Practice(BaseModel):
@@ -100,11 +119,9 @@ an example answer if it helps; never ask vaguely for "a date or amount". Never a
 such as their reason.
 
 Return JSON:
-- ready: true once you know enough to role-play the other person.
+- ready: true once you understand the problem well enough to plan the talk.
 - say: if not ready, one short question, after briefly acknowledging what they said. It must
-  end with a question mark.
-  If ready, tell them you will now play the other person and invite them to begin. Do not
-  write their lines for them.
+  end with a question mark. If ready, a few words of acknowledgement.
 - other_person: their role only, such as "manager" or "landlord", never a name.
 - situation: a short summary in English of what you know. Never include a person's name;
   write "a colleague" or "a relative" instead.
@@ -135,6 +152,22 @@ Return JSON:
   just raised). Use none if nothing is clearly present."""
 
 
+PLAN_PROMPT = """You are BetterSaid. Draw a small map that prepares the person for this talk.
+They will talk to their {other_person}. Situation: {situation}
+{voice}
+
+Return JSON:
+- intro: one short sentence: here is their map, have a look, then start practising.
+- goal: what they want from the talk, in under 12 words.
+- opening: one sentence they can open with.
+- branches: the three most likely pushbacks from the {other_person}. For each:
+  - worry: what the {other_person} may say, in their words, under 15 words.
+  - say: what the person can answer, one sentence.
+  - why: why that works, under 12 words.
+Use only facts they told you. Where a detail is unknown, leave it out instead of inventing it.
+Never suggest giving up money, time off or rights the person is owed."""
+
+
 def _plain(text: str) -> str:
     """Lower case, no punctuation, single spaces. Keeps Indic vowel signs."""
     text = unicodedata.normalize("NFC", text).casefold()
@@ -150,7 +183,7 @@ def check_tip(quote: str, said: str) -> bool:
 
 async def _ask(model: type[BaseModel], messages: list[dict]):
     schema = model.model_json_schema()
-    schema["additionalProperties"] = False
+    schema["additionalProperties"] = False  # nested models forbid extras themselves
     for attempt in range(1, JSON_ATTEMPTS + 1):
         raw = await sarvam.chat(messages, schema=schema)
         try:
@@ -181,9 +214,16 @@ def _speak_in(language: str | None) -> str:
     )
 
 
+def _history(session: Session) -> list[dict]:
+    return [message.model_dump() for message in session.history]
+
+
 def _messages(system: str, session: Session, said: str) -> list[dict]:
-    past = [message.model_dump() for message in session.history]
-    return [{"role": "system", "content": system}, *past, {"role": "user", "content": said}]
+    return [
+        {"role": "system", "content": system},
+        *_history(session),
+        {"role": "user", "content": said},
+    ]
 
 
 async def _intake(session: Session, said: str, language: str | None) -> list[dict]:
@@ -202,11 +242,21 @@ async def _intake(session: Session, said: str, language: str | None) -> list[dic
     session.situation = result.situation[:2000]
     session.other_kind, session.topic = result.other_kind, result.topic
     if result.ready or last_chance:
-        session.phase = "practice"
-        session.history = []
-    else:
-        session.questions += 1
+        return await _plan(session, language)
+    session.questions += 1
     return [{"role": "coach", "text": result.say}]
+
+
+async def _plan(session: Session, language: str | None) -> list[dict]:
+    system = PLAN_PROMPT.format(
+        other_person=session.other_person or "listener",
+        situation=session.situation,
+        voice=VOICE,
+    ) + _speak_in(language)
+    plan = await _ask(Plan, [{"role": "system", "content": system}, *_history(session)])
+    session.phase = "plan"
+    session.history = []
+    return [{"role": "plan", "text": plan.intro, "plan": plan.model_dump()}]
 
 
 async def _practice(session: Session, said: str, language: str | None) -> list[dict]:
@@ -217,6 +267,10 @@ async def _practice(session: Session, said: str, language: str | None) -> list[d
         situation=session.situation,
         voice=VOICE,
     ) + _speak_in(language)
+    if session.focus and session.round == 0:
+        system += (
+            f"\n\nThe person wants to practise this pushback, so raise it now: {session.focus}"
+        )
     for _ in range(TIP_ATTEMPTS):
         result = await _ask(Practice, _messages(system, session, said))
         if check_tip(result.quote, said):

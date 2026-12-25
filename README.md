@@ -10,11 +10,12 @@ Built with [Sarvam AI](https://docs.sarvam.ai) for the Sarvam Year-End Hackathon
 
 Work in progress. You can practise a conversation by voice:
 
-1. BetterSaid asks up to two questions about the situation.
-2. It plays the other person while you make your request.
-3. After each attempt you get one tip that quotes your own words, for up to three rounds.
-
+1. BetterSaid asks up to two questions to understand the problem.
+2. It draws the talk as a map: your goal, how to open, likely pushbacks and answers.
+3. It plays the other person, and after each attempt gives one tip that quotes your words, for up to three rounds.
 4. Next time, it opens with "last time you..." and, once a habit has been seen three times, names it.
+
+A short walkthrough guides first-time visitors.
 
 It is not deployed yet.
 

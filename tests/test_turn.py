@@ -16,6 +16,15 @@ ASK = {
     "other_kind": "manager",
     "topic": "leave",
 }
+PLAN = {
+    "intro": "Here is your map.",
+    "goal": "Five days of leave",
+    "opening": "I need five days off.",
+    "branches": [
+        {"worry": "Who covers?", "say": "A colleague will.", "why": "Answers the worry."},
+        {"worry": "Why now?", "say": "A family wedding.", "why": "Gives the reason."},
+    ],
+}
 USER = "11111111-1111-1111-1111-111111111111"
 HEADERS = {"X-Local-User": USER}
 GOOD = {
@@ -78,20 +87,27 @@ def test_intake_asks_one_question(fake):
     assert fake["content_type"] == "audio/webm"
 
 
-def test_ready_starts_the_role_play(fake):
-    fake["answers"] = [{**ASK, "ready": True, "say": "I am your manager. Go ahead."}]
-    assert post().json()["session"]["phase"] == "practice"
+def test_ready_draws_the_map_before_practice(fake):
+    fake["answers"] = [{**ASK, "ready": True}, PLAN]
+    body = post().json()
+    assert body["session"]["phase"] == "plan"
+    assert body["messages"] == [{"role": "plan", "text": PLAN["intro"], "plan": PLAN}]
 
 
 def test_questions_are_capped(fake):
+    fake["answers"] = [ASK, PLAN]
     body = post({"questions": agent.MAX_QUESTIONS}).json()
-    assert body["session"]["phase"] == "practice"
+    assert body["session"]["phase"] == "plan"
 
 
-def test_a_turn_without_a_question_gets_one(fake):
-    fake["answers"] = [{**ASK, "say": "I see."}]
-    said = post().json()["messages"][0]["text"]
-    assert said == f"I see. {agent.FALLBACK_QUESTION['en-IN']}"
+def test_recording_is_refused_while_the_map_is_open(fake):
+    assert post({"phase": "plan"}).status_code == 400
+
+
+def test_chosen_worry_is_practised_first(fake):
+    fake["answers"] = [GOOD]
+    post(practising(focus="Who covers?"))
+    assert "Who covers?" in fake["calls"][0][0]["content"]
 
 
 def test_garbled_reply_is_retried(fake):
