@@ -22,6 +22,20 @@ TTS_VOICES = {
     "te-IN": "kavitha_te_conversation",
 }
 TTS_PACE = 0.95
+# A different voice for the person being role-played, so they never sound like the coach.
+ROLEPLAY_VOICES = {
+    "bn-IN": "arnab_bn_conversation",
+    "en-IN": "dev_en_conversational",
+    "gu-IN": "bhavik_gu_conversation",
+    "hi-IN": "rahul_hi_conversational",
+    "kn-IN": "chetan_kn_conversation",
+    "ml-IN": "midhun_ml_companion",
+    "mr-IN": "nilesh_mr_conversation",
+    "od-IN": "manas_or_customer",
+    "pa-IN": "anand_pa_conversation",
+    "ta-IN": "arun_ta_customer",
+    "te-IN": "raviteja_te_narration",
+}
 
 
 class SarvamError(Exception):
@@ -88,7 +102,7 @@ async def chat(
     return reply
 
 
-async def text_to_speech(text: str, language_code: str | None) -> bytes:
+async def text_to_speech(text: str, language_code: str | None, roleplay: bool = False) -> bytes:
     if language_code not in TTS_VOICES:
         language_code = "en-IN"
     data = await _post(
@@ -97,7 +111,7 @@ async def text_to_speech(text: str, language_code: str | None) -> bytes:
             "text": text[:2500],
             "language_code": language_code,
             "model": "bulbul:v4-flash",
-            "speaker": TTS_VOICES[language_code],
+            "speaker": (ROLEPLAY_VOICES if roleplay else TTS_VOICES)[language_code],
             "pace": TTS_PACE,
             "output_audio_codec": "mp3",
         },

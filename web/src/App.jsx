@@ -19,6 +19,8 @@ export default function App() {
   const [memory, setMemory] = useState(null);
   const [plan, setPlan] = useState(null);
   const [showMap, setShowMap] = useState(false);
+  const [coaching, setCoaching] = useState(true); // false while the other person speaks
+  const [voiceOf, setVoiceOf] = useState("");
   const [guide, setGuide] = useState(() => !localStorage.getItem(GUIDE_SEEN));
   const latest = useRef(NEW_SESSION); // the conversation loop needs the newest session
   const run = useRef(0); // changing this cancels the running conversation
@@ -105,13 +107,21 @@ export default function App() {
         ]);
         if (data.session.round > rounds) loadMemory();
 
-        const voice = await play(data.audio);
-        if (cancelled()) return voice.stop();
-        playing.current = voice;
-        setMode("speaking");
-        await voice.done;
-        // Wait for a tap while the map is open, and stop after the last round.
-        if (data.session.phase === "plan" || data.session.phase === "done") break;
+        const tipped = data.messages.some((message) => message.role === "tip");
+        setCoaching(!tipped || data.audio[0].role === "tip");
+        // One voice at a time: the other person first, then the coach.
+        for (const clip of data.audio) {
+          const voice = await play(clip.data);
+          if (cancelled()) return voice.stop();
+          playing.current = voice;
+          setVoiceOf(clip.role);
+          if (clip.role === "tip") setCoaching(true);
+          setMode("speaking");
+          await voice.done;
+          if (cancelled()) return;
+        }
+        // Wait for a tap while the map or a coach tip is open.
+        if (tipped || data.session.phase === "plan" || data.session.phase === "done") break;
       }
     } catch (problem) {
       if (cancelled()) return;
@@ -184,7 +194,7 @@ export default function App() {
   const waiting = {
     intake: turns.length ? "Tap the mic and answer" : "Tap and tell me who you need to talk to",
     practice: session.round
-      ? `Tap and try again with your ${person}`
+      ? `Your turn. Tap and answer your ${person}`
       : `Tap and say it to your ${person}`,
   }[session.phase];
   const hint = {
@@ -192,7 +202,12 @@ export default function App() {
     starting: "One moment…",
     listening: "Listening. Just stop talking when you’re done",
     thinking: "Thinking…",
-    speaking: "Tap to skip",
+    speaking:
+      voiceOf === "other"
+        ? `Your ${person} is speaking. Tap to skip`
+        : voiceOf === "tip"
+          ? "Coach is speaking. Tap to skip"
+          : "Tap to skip",
   }[mode];
 
   return (
@@ -259,13 +274,20 @@ export default function App() {
             {you && <p className="said">{you.text}</p>}
             {replies.map((turn, index) =>
               turn.role === "plan" ? null : turn.role === "tip" ? (
-                <p key={index} className="tip">
-                  <strong>One tip</strong>
-                  {turn.text}
-                </p>
+                coaching && (
+                  <div key={index} className="tip">
+                    <strong>Coach pause · not your {turn.person}</strong>
+                    <p>
+                      You said “{turn.quote}”. {turn.advice}
+                    </p>
+                    {!done && <strong>Say this next</strong>}
+                    {done && <strong>Better words</strong>}
+                    <p className="better">{turn.better}</p>
+                  </div>
+                )
               ) : (
-                <p key={index} className="big">
-                  {turn.role === "other" && <strong>Your {turn.person}</strong>}
+                <p key={index} className={turn.role === "other" ? "big them" : "big"}>
+                  {turn.role === "other" && <strong>Your {turn.person} says</strong>}
                   {turn.text}
                 </p>
               ),

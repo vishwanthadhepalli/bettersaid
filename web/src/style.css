@@ -364,3 +364,27 @@ header .link {
 .map > .lead:first-of-type {
   margin-bottom: 0.75rem;
 }
+
+/* The role-play and the coach look nothing alike. */
+.them {
+  padding: 0.75rem 1rem;
+  border: 1px solid #5b8cff;
+  border-radius: 1rem 1rem 1rem 0.2rem;
+  text-align: left;
+}
+
+.tip {
+  text-align: left;
+}
+
+.tip p {
+  margin: 0.25rem 0 0.75rem;
+}
+
+.tip .better {
+  margin-bottom: 0;
+  padding: 0.6rem 0.8rem;
+  border-radius: 0.75rem;
+  background: #fff;
+  font-size: 1.2rem;
+}

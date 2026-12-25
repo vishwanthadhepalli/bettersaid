@@ -1,5 +1,6 @@
 """One endpoint: audio in, transcript + what to say + spoken audio out. Nothing is stored."""
 
+import asyncio
 import base64
 import logging
 import os
@@ -73,8 +74,11 @@ async def turn(
             raise HTTPException(422, "I could not hear any words. Please try again.")
         before = state.round
         messages = await agent.take_turn(state, transcript, language)
-        speech = await sarvam.text_to_speech(
-            "\n\n".join(message["text"] for message in messages), language
+        clips = await asyncio.gather(
+            *(
+                sarvam.text_to_speech(message["text"], language, message["role"] == "other")
+                for message in messages
+            )
         )
     except sarvam.SarvamError as error:
         log.error("Sarvam call failed: %s", error)
@@ -91,6 +95,9 @@ async def turn(
     return {
         "transcript": transcript,
         "messages": messages,
-        "audio": base64.b64encode(speech).decode(),
+        "audio": [
+            {"role": message["role"], "data": base64.b64encode(clip).decode()}
+            for message, clip in zip(messages, clips, strict=True)
+        ],
         "session": state.model_dump(),
     }

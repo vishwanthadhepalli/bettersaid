@@ -97,7 +97,8 @@ class Plan(BaseModel):
 class Practice(BaseModel):
     reply: str
     quote: str
-    tip: str
+    advice: str
+    better: str
     habit: Habit
 
 
@@ -154,13 +155,15 @@ Return JSON:
   a hard question, and only agree once the person has answered it well.
 - quote: a few consecutive words copied exactly from the person's latest message, the part
   your tip is about.
-- tip: ONE piece of coaching, at most two short sentences, spoken by you and not the {other_person}.
-  The quote is shown just before it, so do not repeat the quote. Write it in the same language
-  mix and script as the person's latest message. This round's angle is {angle}.
-  Say what to change and give a better sentence that is clearly different from what they
-  said. Only mention apologising if their latest message actually apologises. Use only facts
-  they have told you; never invent any. Do not call the person Sir or Madam. You are the coach now, so call the other person "your {other_person}" and never "I"
-  or "me". Never suggest giving up money, time off or rights the person is owed.
+- advice: ONE piece of coaching in one short sentence, spoken by you and not the
+  {other_person}. The quote is shown just before it, so do not repeat the quote. This round's
+  angle is {angle}. Only mention apologising if their latest message actually apologises. Do
+  not put an example sentence here. Call the other person "your {other_person}", never "I".
+- better: the exact words the person can say NEXT, answering what the {other_person} just said
+  in your reply, and following your advice. It is their line, spoken as the {my_role}. Use only
+  facts they have told you; never invent any. Never suggest giving up money, time off or rights
+  they are owed.
+Write advice and better in the same language mix and script as the person's latest message.
 - habit: a weakness that is clearly present in the latest message: needless_apology,
   vague_ask, over_explaining, no_option (only demands), missed_concern (ignored the worry
   just raised). Use none if nothing is clearly present."""
@@ -301,20 +304,28 @@ async def _practice(session: Session, said: str, language: str | None) -> list[d
         return [{"role": "other", "text": result.reply}]
 
     quote = result.quote.strip(" \"'“”‘’।.,")
-    advice = result.tip.strip(" {}")
+    advice = result.advice.strip(" {}")
     # The quote is already shown, so drop it if the model repeats it at the start.
     repeat = advice.lstrip(" \"'“‘")
     if repeat.casefold().startswith(quote.casefold()):
         advice = repeat[len(quote) :].lstrip(" \"'”’।.,?!:—-")
-    tip = f"“{quote}” — {advice}"
+    better = result.better.strip(" {}\"'“”‘’")
     session.round += 1
     if session.round >= MAX_ROUNDS:
         session.phase = "done"
-    _remember(session, said, f"{result.reply}\n[Tip given: {tip}]")
-    return [
-        {"role": "other", "text": result.reply},
-        {"role": "tip", "text": tip, "habit": result.habit},
-    ]
+    _remember(session, said, f"{result.reply}\n[Coach advised: {advice} Suggested: {better}]")
+    tip = {
+        "role": "tip",
+        # What the coach says aloud. It is kept clearly apart from the role-play.
+        "text": f"Coach tip. {advice} अब आप ऐसे बोलो: {better}"
+        if language == "hi-IN"
+        else f"Coach tip. {advice} {better}",
+        "quote": quote,
+        "advice": advice,
+        "better": better,
+        "habit": result.habit,
+    }
+    return [{"role": "other", "text": result.reply}, tip]
 
 
 async def take_turn(session: Session, said: str, language: str | None = None) -> list[dict]:

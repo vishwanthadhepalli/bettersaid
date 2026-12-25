@@ -31,7 +31,8 @@ HEADERS = {"X-Local-User": USER}
 GOOD = {
     "reply": "Which days?",
     "quote": "sorry to trouble you",
-    "tip": "Start with the dates instead.",
+    "advice": "Start with the dates instead.",
+    "better": "I need five days from Monday.",
     "habit": "needless_apology",
 }
 
@@ -60,8 +61,8 @@ def fake(monkeypatch, store):
         answer = state["answers"][min(len(state["calls"]), len(state["answers"])) - 1]
         return answer if isinstance(answer, str) else json.dumps(answer)
 
-    async def tts(text, language):
-        state["spoken"] = text
+    async def tts(text, language, roleplay=False):
+        state.setdefault("spoken", []).append((text, roleplay))
         return b"mp3-bytes"
 
     monkeypatch.setattr(sarvam, "speech_to_text", stt)
@@ -131,16 +132,22 @@ def test_garbled_reply_is_retried(fake):
 def test_practice_gives_reply_and_one_tip(fake):
     fake["answers"] = [GOOD]
     body = post(practising()).json()
-    assert [m["role"] for m in body["messages"]] == ["other", "tip"]
+    other, tip = body["messages"]
+    assert other == {"role": "other", "text": GOOD["reply"]}
+    assert (tip["quote"], tip["advice"], tip["better"]) == (
+        GOOD["quote"],
+        GOOD["advice"],
+        GOOD["better"],
+    )
     assert body["session"]["round"] == 1
-    assert body["messages"][1]["text"] == f"“{GOOD['quote']}” — {GOOD['tip']}"
-    assert GOOD["reply"] in fake["spoken"] and GOOD["tip"] in fake["spoken"]
+    # The other person and the coach are separate clips in separate voices.
+    assert [clip["role"] for clip in body["audio"]] == ["other", "tip"]
+    assert fake["spoken"] == [(GOOD["reply"], True), (tip["text"], False)]
 
 
-def test_repeated_quote_is_dropped_from_the_tip(fake):
-    fake["answers"] = [{**GOOD, "tip": "Sorry to trouble you. Start with the dates."}]
-    tip = post(practising()).json()["messages"][1]["text"]
-    assert tip == "“sorry to trouble you” — Start with the dates."
+def test_repeated_quote_is_dropped_from_the_advice(fake):
+    fake["answers"] = [{**GOOD, "advice": "Sorry to trouble you. Start with the dates."}]
+    assert post(practising()).json()["messages"][1]["advice"] == "Start with the dates."
 
 
 def test_made_up_quote_is_retried_then_dropped(fake):
