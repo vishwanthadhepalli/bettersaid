@@ -8,14 +8,15 @@ Built with [Sarvam AI](https://docs.sarvam.ai) for the Sarvam Year-End Hackathon
 
 ## Status
 
-Work in progress. Today it is one chat call from a script. Voice, role-play, memory and the web app are not built yet.
+Work in progress. The voice loop works: you speak, it shows what it heard and answers aloud. Role-play, memory and deployment are not built yet.
 
 ## Setup
 
 You need:
 
 - Git
-- Python 3.12 or later (no extra packages)
+- Python 3.12 or later
+- Node.js 22.12 or later
 - A Sarvam API key from the [Sarvam dashboard](https://dashboard.sarvam.ai)
 
 1. Get the code:
@@ -39,13 +40,42 @@ You need:
 
    Git ignores `.env`. Never commit your key.
 
-4. Run it:
+4. Try a single chat call (no extra packages needed):
 
    ```
    python3 scripts/chat.py "I need to ask my manager for five days off."
    ```
 
    You should see a short reply asking for one missing detail.
+
+## Run the voice app
+
+Start the server:
+
+```
+python3 -m venv .venv
+.venv/bin/pip install -r server/requirements.txt
+.venv/bin/uvicorn server.main:app --port 8100
+```
+
+In a second terminal, start the web page:
+
+```
+cd web
+npm install
+npm run dev
+```
+
+Open http://localhost:5173, tap **Tap to speak**, allow the microphone, and tap again when you finish. Recording stops by itself after 29 seconds.
+
+Audio is sent to Sarvam to be transcribed. BetterSaid does not store it.
+
+## Tests
+
+```
+.venv/bin/pip install -r server/requirements-dev.txt
+.venv/bin/pytest -q
+```
 
 ## Troubleshooting
 
