@@ -88,6 +88,9 @@ export default function App() {
       if (!response.ok) {
         throw new Error(typeof data.detail === "string" ? data.detail : "");
       }
+      if (!Array.isArray(data.messages) || !data.session) {
+        throw new Error("The server sent an unexpected reply. Restart it and try again.");
+      }
       setTurns((past) => [
         ...past,
         { role: "user", text: data.transcript },
