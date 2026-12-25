@@ -9,3 +9,4 @@ dist/
 *.key
 service-account*.json
 .DS_Store
+voice-samples/

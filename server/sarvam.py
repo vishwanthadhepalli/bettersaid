@@ -13,6 +13,11 @@ TTS_LANGUAGES = {
 }  # fmt: skip
 
 
+# A soft, companion-style female voice.
+TTS_SPEAKER = "shalini_enhi_companion"
+TTS_PACE = 0.95
+
+
 class SarvamError(Exception):
     pass
 
@@ -75,6 +80,8 @@ async def text_to_speech(text: str, language_code: str | None) -> bytes:
             "text": text[:2500],
             "language_code": language_code if language_code in TTS_LANGUAGES else "en-IN",
             "model": "bulbul:v4-flash",
+            "speaker": TTS_SPEAKER,
+            "pace": TTS_PACE,
             "output_audio_codec": "mp3",
         },
     )
