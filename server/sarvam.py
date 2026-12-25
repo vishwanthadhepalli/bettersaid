@@ -7,14 +7,20 @@ from pathlib import Path
 import httpx
 
 BASE = "https://api.sarvam.ai"
-TTS_LANGUAGES = {
-    "bn-IN", "en-IN", "gu-IN", "hi-IN", "kn-IN", "ml-IN",
-    "mr-IN", "od-IN", "pa-IN", "ta-IN", "te-IN",
-}  # fmt: skip
-
-
-# Kavitha, a conversational female voice (a Telugu persona that also speaks other languages).
-TTS_SPEAKER = "kavitha_te_conversation"
+# Each language is spoken by a female voice made for that language.
+TTS_VOICES = {
+    "bn-IN": "roopa_bn_conversational",
+    "en-IN": "roopa_en_conversational",
+    "gu-IN": "pooja_gu_conversational",
+    "hi-IN": "kavya_hi_conversational",
+    "kn-IN": "chaitra_kn_conversation",
+    "ml-IN": "anagha_ml_companion",
+    "mr-IN": "ishita_mr_conversational",
+    "od-IN": "rashmita_or_companion",
+    "pa-IN": "harpreet_pa_narration",
+    "ta-IN": "nila_ta_customer",
+    "te-IN": "kavitha_te_conversation",
+}
 TTS_PACE = 0.95
 
 
@@ -83,13 +89,15 @@ async def chat(
 
 
 async def text_to_speech(text: str, language_code: str | None) -> bytes:
+    if language_code not in TTS_VOICES:
+        language_code = "en-IN"
     data = await _post(
         "/text-to-speech",
         json={
             "text": text[:2500],
-            "language_code": language_code if language_code in TTS_LANGUAGES else "en-IN",
+            "language_code": language_code,
             "model": "bulbul:v4-flash",
-            "speaker": TTS_SPEAKER,
+            "speaker": TTS_VOICES[language_code],
             "pace": TTS_PACE,
             "output_audio_codec": "mp3",
         },
