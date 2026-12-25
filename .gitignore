@@ -11,3 +11,4 @@ service-account*.json
 .DS_Store
 voice-samples/
 design-options/
+.data/

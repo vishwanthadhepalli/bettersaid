@@ -1,0 +1,9 @@
+rules_version = "2";
+service cloud.firestore {
+  // Only the server reads and writes. Browsers get nothing.
+  match /databases/{database}/documents {
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

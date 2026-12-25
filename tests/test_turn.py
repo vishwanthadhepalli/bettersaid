@@ -3,21 +3,41 @@ import json
 import pytest
 from fastapi.testclient import TestClient
 
-from server import agent, main, sarvam
+from server import agent, main, memory, sarvam
 
 client = TestClient(main.app)
 
 SAID = "Sir, sorry to trouble you, I need five days leave."
-ASK = {"ready": False, "say": "Which dates?", "other_person": "manager", "situation": "leave"}
+ASK = {
+    "ready": False,
+    "say": "Which dates?",
+    "other_person": "manager",
+    "situation": "leave",
+    "other_kind": "manager",
+    "topic": "leave",
+}
+USER = "11111111-1111-1111-1111-111111111111"
+HEADERS = {"X-Local-User": USER}
 GOOD = {
     "reply": "Which days?",
     "quote": "sorry to trouble you",
     "tip": "Start with the dates instead.",
+    "habit": "needless_apology",
 }
 
 
+@pytest.fixture(autouse=True)
+def store(tmp_path, monkeypatch):
+    monkeypatch.delenv("FIREBASE_PROJECT_ID", raising=False)
+    monkeypatch.delenv("K_SERVICE", raising=False)
+    local = memory.LocalStore(tmp_path / "memory.json")
+    main.app.dependency_overrides[main.get_store] = lambda: local
+    yield local
+    main.app.dependency_overrides.clear()
+
+
 @pytest.fixture
-def fake(monkeypatch):
+def fake(monkeypatch, store):
     """Sarvam stand-in. Put model answers in fake["answers"]."""
     state = {"answers": [ASK], "calls": []}
 
@@ -42,7 +62,7 @@ def fake(monkeypatch):
 def post(session=None, audio=b"sound"):
     files = {"audio": ("speech.webm", audio, "audio/webm;codecs=opus")}
     raw = session if isinstance(session, str) else json.dumps(session or {})
-    return client.post("/api/turn", files=files, data={"session": raw})
+    return client.post("/api/turn", files=files, data={"session": raw}, headers=HEADERS)
 
 
 def practising(**extra):

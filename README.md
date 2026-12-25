@@ -14,7 +14,15 @@ Work in progress. You can practise a conversation by voice:
 2. It plays the other person while you make your request.
 3. After each attempt you get one tip that quotes your own words, for up to three rounds.
 
-Memory and deployment are not built yet.
+4. Next time, it opens with "last time you..." and, once a habit has been seen three times, names it.
+
+It is not deployed yet.
+
+## What is remembered
+
+Only picks from fixed lists: who the talk was with (manager, landlord, bank, family, other), the topic, the number of rounds and the habit noticed. Your words, names and audio are never saved. You can view and delete your memory in the app.
+
+On your own computer this goes to `.data/memory.json`. To use Firestore, set `FIREBASE_PROJECT_ID` for the server, put the four `VITE_FIREBASE_*` values named in `web/src/auth.js` in `web/.env.local`, and deploy `firestore.rules`.
 
 ## Setup
 

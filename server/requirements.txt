@@ -2,3 +2,6 @@ fastapi
 uvicorn
 httpx
 python-multipart
+google-auth
+google-cloud-firestore
+requests

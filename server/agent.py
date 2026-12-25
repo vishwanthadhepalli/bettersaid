@@ -7,11 +7,13 @@ import json
 import logging
 import re
 import unicodedata
+import uuid
 from typing import Literal
 
 from pydantic import BaseModel, Field
 
 from server import sarvam
+from server.memory import Habit, OtherKind, Topic
 
 LANGUAGES = {
     "bn-IN": "Bengali", "en-IN": "English", "gu-IN": "Gujarati", "hi-IN": "Hindi",
@@ -46,6 +48,10 @@ class Session(BaseModel):
     other_person: str = Field("", max_length=200)
     situation: str = Field("", max_length=2000)
     history: list[Message] = Field(default_factory=list, max_length=MAX_HISTORY)
+    # Used to save memory: an id for this practice and two picks from fixed lists.
+    id: str = Field(default_factory=lambda: uuid.uuid4().hex, pattern="^[0-9a-f]{32}$")
+    other_kind: OtherKind = "other"
+    topic: Topic = "other"
 
 
 class Intake(BaseModel):
@@ -53,12 +59,15 @@ class Intake(BaseModel):
     say: str
     other_person: str
     situation: str
+    other_kind: OtherKind
+    topic: Topic
 
 
 class Practice(BaseModel):
     reply: str
     quote: str
     tip: str
+    habit: Habit
 
 
 VOICE = (
@@ -84,7 +93,9 @@ Return JSON:
   write their lines for them.
 - other_person: their role only, such as "manager" or "landlord", never a name.
 - situation: a short summary in English of what you know. Never include a person's name;
-  write "a colleague" or "a relative" instead."""
+  write "a colleague" or "a relative" instead.
+- other_kind: which of the listed kinds the other person is.
+- topic: which of the listed topics the talk is about."""
 
 PRACTICE_PROMPT = """You are BetterSaid, running a practice conversation.
 The person is rehearsing with you. You play their {other_person}.
@@ -102,7 +113,10 @@ Return JSON:
   mix and script as the person's latest message. This round's angle is {angle}.
   Say what to change and give a better sentence that is clearly different from what they
   said. Only mention apologising if their latest message actually apologises. Use only facts
-  they have told you; never invent any. Do not call the person Sir or Madam."""
+  they have told you; never invent any. Do not call the person Sir or Madam.
+- habit: a weakness that is clearly present in the latest message: needless_apology,
+  vague_ask, over_explaining, no_option (only demands), missed_concern (ignored the worry
+  just raised). Use none if nothing is clearly present."""
 
 
 def _plain(text: str) -> str:
@@ -162,6 +176,7 @@ async def _intake(session: Session, said: str, language: str | None) -> list[dic
     _remember(session, said, result.say)
     session.other_person = result.other_person[:200]
     session.situation = result.situation[:2000]
+    session.other_kind, session.topic = result.other_kind, result.topic
     if result.ready or last_chance:
         session.phase = "practice"
         session.history = []
@@ -193,7 +208,10 @@ async def _practice(session: Session, said: str, language: str | None) -> list[d
     if session.round >= MAX_ROUNDS:
         session.phase = "done"
     _remember(session, said, f"{result.reply}\n[Tip given: {tip}]")
-    return [{"role": "other", "text": result.reply}, {"role": "tip", "text": tip}]
+    return [
+        {"role": "other", "text": result.reply},
+        {"role": "tip", "text": tip, "habit": result.habit},
+    ]
 
 
 async def take_turn(session: Session, said: str, language: str | None = None) -> list[dict]:

@@ -76,6 +76,20 @@ li.tip strong {
   color: var(--ink);
 }
 
+.opening {
+  margin: 0 0 1.25rem;
+  font-style: italic;
+}
+
+details {
+  margin-bottom: 1rem;
+  font-size: 0.95rem;
+}
+
+details li {
+  margin: 0.5rem 0 0;
+}
+
 .controls {
   position: sticky;
   bottom: 0;

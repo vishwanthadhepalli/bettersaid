@@ -1,4 +1,5 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { authHeaders } from "./auth.js";
 
 // Sarvam's limit is 30 s, so stop a little early.
 const MAX_MS = 29000;
@@ -12,8 +13,38 @@ export default function App() {
   const [session, setSession] = useState(NEW_SESSION);
   const [error, setError] = useState("");
   const [audioUrl, setAudioUrl] = useState("");
+  const [memory, setMemory] = useState(null);
   const recorder = useRef(null);
   const player = useRef(null);
+
+  async function loadMemory() {
+    try {
+      const response = await fetch("/api/memory", { headers: await authHeaders() });
+      if (response.ok) setMemory(await response.json());
+    } catch {
+      // Practice still works without memory.
+    }
+  }
+
+  useEffect(() => {
+    loadMemory();
+  }, []);
+
+  async function forget() {
+    if (!window.confirm("Delete everything BetterSaid remembers about you?")) return;
+    try {
+      const response = await fetch("/api/memory", {
+        method: "DELETE",
+        headers: await authHeaders(),
+      });
+      if (!response.ok) throw new Error();
+      startOver();
+    } catch {
+      setError("I could not delete your memory. Please try again.");
+      return;
+    }
+    loadMemory();
+  }
 
   async function start() {
     setError("");
@@ -51,7 +82,8 @@ export default function App() {
     form.append("audio", blob, blob.type.includes("mp4") ? "speech.mp4" : "speech.webm");
     form.append("session", JSON.stringify(session));
     try {
-      const response = await fetch("/api/turn", { method: "POST", body: form });
+      const headers = await authHeaders();
+      const response = await fetch("/api/turn", { method: "POST", headers, body: form });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) {
         throw new Error(typeof data.detail === "string" ? data.detail : "");
@@ -62,6 +94,7 @@ export default function App() {
         ...data.messages.map((message) => ({ ...message, person: data.session.other_person })),
       ]);
       setSession(data.session);
+      if (data.session.round > (session.round || 0)) loadMemory();
       const url = `data:audio/mpeg;base64,${data.audio}`;
       setAudioUrl(url);
       player.current.src = url;
@@ -103,6 +136,8 @@ export default function App() {
         </p>
       )}
 
+      {turns.length === 0 && memory?.opening && <p className="opening">{memory.opening}</p>}
+
       <ul aria-live="polite">
         {turns.map((turn, index) => (
           <li key={index} className={turn.role}>
@@ -111,6 +146,28 @@ export default function App() {
           </li>
         ))}
       </ul>
+
+      {memory?.practised.length > 0 && (
+        <details>
+          <summary>What I remember</summary>
+          <ul>
+            {memory.practised.map((item, index) => (
+              <li key={index}>
+                {item.date}: {item.who}
+                {item.topic !== "other" && `, ${item.topic}`} ({item.rounds} of {MAX_ROUNDS} rounds)
+              </li>
+            ))}
+            {memory.habits.map((item) => (
+              <li key={item.habit}>
+                Habit: {item.habit} (seen {item.seen} times)
+              </li>
+            ))}
+          </ul>
+          <button className="secondary" onClick={forget} disabled={busy}>
+            Delete my memory
+          </button>
+        </details>
+      )}
 
       <div className="controls">
         {error && <p role="alert">{error}</p>}
