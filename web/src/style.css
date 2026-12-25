@@ -349,3 +349,18 @@ header .link {
 .dots span.on {
   background: var(--highlight);
 }
+
+.roles {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin: 0;
+}
+
+.roles span[aria-hidden] {
+  color: var(--highlight);
+}
+
+.map > .lead:first-of-type {
+  margin-bottom: 0.75rem;
+}

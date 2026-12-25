@@ -23,6 +23,10 @@ LANGUAGES = {
 MAX_ROUNDS = 3
 MAX_QUESTIONS = 2
 # Used if the model forgets to ask anything.
+ROLE_QUESTION = {
+    "hi-IN": "अच्छा, इस बात में आप कौन हो, और किससे बात करनी है?",
+    "en-IN": "Just so I get it right: who are you here, and who are you talking to?",
+}
 FALLBACK_QUESTION = {
     "hi-IN": "अच्छा, कब की बात है और किस वजह से?",
     "en-IN": "Can you tell me when this is, and why?",
@@ -52,6 +56,7 @@ class Session(BaseModel):
     round: int = Field(0, ge=0, le=MAX_ROUNDS)
     questions: int = Field(0, ge=0, le=MAX_QUESTIONS)
     other_person: str = Field("", max_length=200)
+    my_role: str = Field("", max_length=200)
     situation: str = Field("", max_length=2000)
     # The worry from the map that the person chose to practise.
     focus: str = Field("", max_length=300)
@@ -65,6 +70,7 @@ class Session(BaseModel):
 class Intake(BaseModel):
     ready: bool
     say: str
+    my_role: str
     other_person: str
     situation: str
     other_kind: OtherKind
@@ -111,7 +117,12 @@ VOICE = (
 INTAKE_PROMPT = f"""You are BetterSaid. You help a person prepare for an important conversation.
 {VOICE}
 
-You need to know: who they will talk to, what they want, and the one or two facts that matter
+First settle the two roles: who the person is in this talk (such as employee, tenant,
+customer, client, vendor) and who they will talk to. If either one is unclear or could go
+both ways, your question must be about that, before anything else. Do not assume it is an
+office or a leave request.
+
+After the roles, you need to know: what they want, and the one or two facts that matter
 (such as dates or amounts). Ask only for what is missing, and ask one thing only. Do not ask
 about anything the person does not need in order to practise. Once you know who, what and
 when or how much, you are ready. Make your question concrete and suited to this talk, with
@@ -122,14 +133,17 @@ Return JSON:
 - ready: true once you understand the problem well enough to plan the talk.
 - say: if not ready, one short question, after briefly acknowledging what they said. It must
   end with a question mark. If ready, a few words of acknowledgement.
-- other_person: their role only, such as "manager" or "landlord", never a name.
+- my_role: the person's own role in this talk, in one or two words. Empty if not yet known.
+- other_person: the other role only, such as "manager" or "landlord", never a name. Empty if
+  not yet known.
 - situation: a short summary in English of what you know. Never include a person's name;
   write "a colleague" or "a relative" instead.
 - other_kind: which of the listed kinds the other person is.
 - topic: which of the listed topics the talk is about. Use deposit for a security deposit."""
 
 PRACTICE_PROMPT = """You are BetterSaid, running a practice conversation.
-The person is rehearsing with you. You play their {other_person}.
+The person is rehearsing with you. They are the {my_role}. You play their {other_person};
+never swap these roles.
 Situation: {situation}
 {voice}
 
@@ -153,7 +167,7 @@ Return JSON:
 
 
 PLAN_PROMPT = """You are BetterSaid. Draw a small map that prepares the person for this talk.
-They will talk to their {other_person}. Situation: {situation}
+The person is the {my_role}. They will talk to their {other_person}. Situation: {situation}
 {voice}
 
 Return JSON:
@@ -235,10 +249,13 @@ async def _intake(session: Session, said: str, language: str | None) -> list[dic
         prompt += "\n\nYou have asked enough questions. Set ready to true."
     result = await _ask(Intake, _messages(prompt, session, said))
     if not (result.ready or last_chance) and "?" not in result.say:
-        fallback = FALLBACK_QUESTION.get(language or "", FALLBACK_QUESTION["en-IN"])
-        result.say = f"{result.say} {fallback}"
+        known = result.my_role and result.other_person
+        questions = FALLBACK_QUESTION if known else ROLE_QUESTION
+        # The model's line asked nothing (often an echo), so ask instead.
+        result.say = questions.get(language or "", questions["en-IN"])
     _remember(session, said, result.say)
     session.other_person = result.other_person[:200]
+    session.my_role = result.my_role[:200]
     session.situation = result.situation[:2000]
     session.other_kind, session.topic = result.other_kind, result.topic
     if result.ready or last_chance:
@@ -249,6 +266,7 @@ async def _intake(session: Session, said: str, language: str | None) -> list[dic
 
 async def _plan(session: Session, language: str | None) -> list[dict]:
     system = PLAN_PROMPT.format(
+        my_role=session.my_role or "speaker",
         other_person=session.other_person or "listener",
         situation=session.situation,
         voice=VOICE,
@@ -256,12 +274,14 @@ async def _plan(session: Session, language: str | None) -> list[dict]:
     plan = await _ask(Plan, [{"role": "system", "content": system}, *_history(session)])
     session.phase = "plan"
     session.history = []
-    return [{"role": "plan", "text": plan.intro, "plan": plan.model_dump()}]
+    drawn = {**plan.model_dump(), "you": session.my_role, "them": session.other_person}
+    return [{"role": "plan", "text": plan.intro, "plan": drawn}]
 
 
 async def _practice(session: Session, said: str, language: str | None) -> list[dict]:
     other = session.other_person or "listener"
     system = PRACTICE_PROMPT.format(
+        my_role=session.my_role or "speaker",
         other_person=other,
         angle=ANGLES[session.round % len(ANGLES)].format(other=other),
         situation=session.situation,

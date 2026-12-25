@@ -11,6 +11,7 @@ SAID = "Sir, sorry to trouble you, I need five days leave."
 ASK = {
     "ready": False,
     "say": "Which dates?",
+    "my_role": "employee",
     "other_person": "manager",
     "situation": "leave",
     "other_kind": "manager",
@@ -91,7 +92,8 @@ def test_ready_draws_the_map_before_practice(fake):
     fake["answers"] = [{**ASK, "ready": True}, PLAN]
     body = post().json()
     assert body["session"]["phase"] == "plan"
-    assert body["messages"] == [{"role": "plan", "text": PLAN["intro"], "plan": PLAN}]
+    drawn = {**PLAN, "you": "employee", "them": "manager"}
+    assert body["messages"] == [{"role": "plan", "text": PLAN["intro"], "plan": drawn}]
 
 
 def test_questions_are_capped(fake):

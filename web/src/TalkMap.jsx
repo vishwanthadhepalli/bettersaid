@@ -12,6 +12,18 @@ export default function TalkMap({ plan, person, onStart }) {
 
   return (
     <div className="map">
+      <p className="roles">
+        <span>
+          <strong>You</strong>
+          {plan.you}
+        </span>
+        <span aria-hidden="true">→</span>
+        <span>
+          <strong>Talking to</strong>
+          {plan.them}
+        </span>
+      </p>
+      <p className="lead">Roles wrong? Tap Start over and tell me again.</p>
       <div className="node goal">
         <strong>Your goal</strong>
         {plan.goal}
