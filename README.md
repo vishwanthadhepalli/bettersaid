@@ -51,6 +51,7 @@ You need:
 
 | Message | What to do |
 |---|---|
+| `CERTIFICATE_VERIFY_FAILED` (macOS, python.org installer) | Run `Install Certificates.command` from your Python folder in Applications. |
 | `SARVAM_API_KEY is missing` | Check that `.env` is in the project folder and has your key. |
 | `Sarvam returned 401` or `403` | The key is wrong. Copy it again from the dashboard. |
 | `Sarvam returned 402` | Your account is out of credits. |
