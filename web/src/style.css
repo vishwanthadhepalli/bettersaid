@@ -53,6 +53,25 @@ button.recording {
   background: #b23a2f;
 }
 
+button.secondary {
+  padding: 0.75rem;
+  font-size: 1rem;
+  background: transparent;
+  color: #1f5f4a;
+}
+
+li.other {
+  background: #e7eef5;
+}
+
+li.tip {
+  border: 2px solid #1f5f4a;
+}
+
+.round {
+  font-weight: 600;
+}
+
 button:disabled {
   opacity: 0.6;
 }

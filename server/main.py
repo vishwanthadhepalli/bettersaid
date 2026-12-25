@@ -1,49 +1,28 @@
-"""Voice loop: audio in, transcript + reply + spoken audio out. Nothing is stored."""
+"""One endpoint: audio in, transcript + what to say + spoken audio out. Nothing is stored."""
 
 import base64
-import json
 import logging
 from typing import Annotated
 
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from pydantic import ValidationError
 
-from server import sarvam
+from server import agent, sarvam
 
 MAX_AUDIO_BYTES = 5 * 1024 * 1024
-MAX_HISTORY = 10
-MAX_HISTORY_CHARS = 2000
-SYSTEM = (
-    "You are BetterSaid. You help a person prepare for an important conversation. "
-    "Ask only for what is missing, one short question at a time. "
-    "Reply in the same language mix and script the person used. "
-    "Your reply is spoken aloud, so use plain sentences with no lists or markdown. "
-    "You never contact anyone, and you do not give legal or financial advice."
-)
 
 log = logging.getLogger("bettersaid")
 app = FastAPI(title="BetterSaid")
 
 
-def parse_history(raw: str) -> list[dict]:
-    """Keep only well-formed user and assistant turns sent back by the browser."""
-    try:
-        turns = json.loads(raw)
-    except ValueError:
-        raise HTTPException(400, "history must be JSON") from None
-    if not isinstance(turns, list):
-        raise HTTPException(400, "history must be a list")
-    return [
-        {"role": turn["role"], "content": turn["content"][:MAX_HISTORY_CHARS]}
-        for turn in turns
-        if isinstance(turn, dict)
-        and turn.get("role") in ("user", "assistant")
-        and isinstance(turn.get("content"), str)
-    ][-MAX_HISTORY:]
-
-
 @app.post("/api/turn")
-async def turn(audio: Annotated[UploadFile, File()], history: Annotated[str, Form()] = "[]"):
-    past = parse_history(history)
+async def turn(audio: Annotated[UploadFile, File()], session: Annotated[str, Form()] = "{}"):
+    try:
+        state = agent.Session.model_validate_json(session)
+    except ValidationError:
+        raise HTTPException(400, "That session is not valid. Please start over.") from None
+    if state.phase == "done":
+        raise HTTPException(400, "You have finished three rounds. Please start over.")
     data = await audio.read(MAX_AUDIO_BYTES + 1)
     if len(data) > MAX_AUDIO_BYTES:
         raise HTTPException(413, "That recording is too large.")
@@ -57,16 +36,17 @@ async def turn(audio: Annotated[UploadFile, File()], history: Annotated[str, For
         )
         if not transcript:
             raise HTTPException(422, "I could not hear any words. Please try again.")
-        messages = [{"role": "system", "content": SYSTEM}, *past]
-        messages.append({"role": "user", "content": transcript})
-        reply = await sarvam.chat(messages)
-        speech = await sarvam.text_to_speech(reply, language)
+        messages = await agent.take_turn(state, transcript, language)
+        speech = await sarvam.text_to_speech(
+            "\n\n".join(message["text"] for message in messages), language
+        )
     except sarvam.SarvamError as error:
         log.error("Sarvam call failed: %s", error)
         raise HTTPException(502, "Something went wrong. Please try again.") from None
 
     return {
         "transcript": transcript,
-        "reply": reply,
+        "messages": messages,
         "audio": base64.b64encode(speech).decode(),
+        "session": state.model_dump(),
     }

@@ -1,0 +1,203 @@
+"""The practice flow: intake questions -> role-play -> one tip, at most three rounds.
+
+Code decides what happens next. The model only writes the words.
+"""
+
+import json
+import logging
+import re
+import unicodedata
+from typing import Literal
+
+from pydantic import BaseModel, Field
+
+from server import sarvam
+
+LANGUAGES = {
+    "bn-IN": "Bengali", "en-IN": "English", "gu-IN": "Gujarati", "hi-IN": "Hindi",
+    "kn-IN": "Kannada", "ml-IN": "Malayalam", "mr-IN": "Marathi", "od-IN": "Odia",
+    "pa-IN": "Punjabi", "ta-IN": "Tamil", "te-IN": "Telugu",
+}  # fmt: skip
+MAX_ROUNDS = 3
+MAX_QUESTIONS = 2
+MAX_HISTORY = 12
+TIP_ATTEMPTS = 2
+# One angle per round, so the tips do not repeat each other.
+ANGLES = (
+    "how the {other} sees it: what worries them, and how to answer that worry up front",
+    "giving a choice: offer the {other} an option or a plan B, not only a demand",
+    "dignity and confidence: say it plainly, without pleading or over-explaining",
+)
+
+log = logging.getLogger("bettersaid")
+
+
+class Message(BaseModel):
+    role: Literal["user", "assistant"]
+    content: str = Field(max_length=4000)
+
+
+class Session(BaseModel):
+    """Held by the browser and sent back with every turn. Nothing is stored here."""
+
+    phase: Literal["intake", "practice", "done"] = "intake"
+    round: int = Field(0, ge=0, le=MAX_ROUNDS)
+    questions: int = Field(0, ge=0, le=MAX_QUESTIONS)
+    other_person: str = Field("", max_length=200)
+    situation: str = Field("", max_length=2000)
+    history: list[Message] = Field(default_factory=list, max_length=MAX_HISTORY)
+
+
+class Intake(BaseModel):
+    ready: bool
+    say: str
+    other_person: str
+    situation: str
+
+
+class Practice(BaseModel):
+    reply: str
+    quote: str
+    tip: str
+
+
+VOICE = (
+    "Speak warmly and gently, like a supportive friend. Use the same language mix and script "
+    "as the person. Do not guess the person's gender: avoid verb forms that assume it. Keep "
+    "their own words for family and colleagues. Your words are spoken aloud, so use short plain sentences, no lists and "
+    "no markdown. Address the person respectfully (आप in Hindi, never तुम). You never contact anyone, and you do not give legal or financial advice."
+)
+
+INTAKE_PROMPT = f"""You are BetterSaid. You help a person prepare for an important conversation.
+{VOICE}
+
+You need to know: who they will talk to, what they want, and the one or two facts that matter
+(such as dates or amounts). Ask only for what is missing, and ask one thing only. Do not ask
+about anything the person does not need in order to practise. Once you know who, what and
+when or how much, you are ready. Never ask again for something they already told you,
+such as their reason.
+
+Return JSON:
+- ready: true once you know enough to role-play the other person.
+- say: if not ready, one short question, after briefly acknowledging what they said.
+  If ready, tell them you will now play the other person and invite them to begin. Do not
+  write their lines for them.
+- other_person: their role only, such as "manager" or "landlord", never a name.
+- situation: a short summary in English of what you know. Never include a person's name;
+  write "a colleague" or "a relative" instead."""
+
+PRACTICE_PROMPT = """You are BetterSaid, running a practice conversation.
+The person is rehearsing with you. You play their {other_person}.
+Situation: {situation}
+{voice}
+
+Return JSON:
+- reply: what the {other_person} would realistically say next, in character. Be believable:
+  neither a pushover nor cruel. Do not agree straight away. Raise a realistic concern or ask
+  a hard question, and only agree once the person has answered it well.
+- quote: a few consecutive words copied exactly from the person's latest message, the part
+  your tip is about.
+- tip: ONE piece of coaching, at most two sentences, spoken by you and not the {other_person}.
+  The quote is shown just before it, so do not repeat the quote. Write it in the same language
+  mix and script as the person's latest message. This round's angle is {angle}.
+  Say what to change and give a better sentence that is clearly different from what they
+  said. Only mention apologising if their latest message actually apologises. Use only facts
+  they have told you; never invent any. Do not call the person Sir or Madam."""
+
+
+def _plain(text: str) -> str:
+    """Lower case, no punctuation, single spaces. Keeps Indic vowel signs."""
+    text = unicodedata.normalize("NFC", text).casefold()
+    kept = (" " if unicodedata.category(c)[0] in "PZSC" else c for c in text)
+    return re.sub(r"\s+", " ", "".join(kept)).strip()
+
+
+def check_tip(quote: str, said: str) -> bool:
+    """A tip is only given about words the person really said."""
+    quoted = _plain(quote)
+    return bool(quoted) and f" {quoted} " in f" {_plain(said)} "
+
+
+async def _ask(model: type[BaseModel], messages: list[dict]):
+    schema = model.model_json_schema()
+    schema["additionalProperties"] = False
+    raw = await sarvam.chat(messages, schema=schema)
+    try:
+        return model.model_validate(json.loads(raw))
+    except ValueError as error:
+        raise sarvam.SarvamError(f"bad JSON from model: {type(error).__name__}") from error
+
+
+def _remember(session: Session, said: str, answered: str) -> None:
+    session.history.append(Message(role="user", content=said[:4000]))
+    session.history.append(Message(role="assistant", content=answered[:4000]))
+    session.history = session.history[-MAX_HISTORY:]
+
+
+def _speak_in(language: str | None) -> str:
+    name = LANGUAGES.get(language or "")
+    if not name:
+        return ""
+    if name == "English":
+        return "\n\nThe person is speaking English. Write what you say in English."
+    return (
+        f"\n\nThe person is speaking {name}. Write what you say in {name} script, keeping the "
+        "English words they would naturally mix in."
+    )
+
+
+def _messages(system: str, session: Session, said: str) -> list[dict]:
+    past = [message.model_dump() for message in session.history]
+    return [{"role": "system", "content": system}, *past, {"role": "user", "content": said}]
+
+
+async def _intake(session: Session, said: str, language: str | None) -> list[dict]:
+    prompt = INTAKE_PROMPT + _speak_in(language)
+    if session.situation:
+        prompt += f"\n\nAlready known, do not ask again: {session.situation}"
+    last_chance = session.questions >= MAX_QUESTIONS
+    if last_chance:
+        prompt += "\n\nYou have asked enough questions. Set ready to true."
+    result = await _ask(Intake, _messages(prompt, session, said))
+    _remember(session, said, result.say)
+    session.other_person = result.other_person[:200]
+    session.situation = result.situation[:2000]
+    if result.ready or last_chance:
+        session.phase = "practice"
+        session.history = []
+    else:
+        session.questions += 1
+    return [{"role": "coach", "text": result.say}]
+
+
+async def _practice(session: Session, said: str, language: str | None) -> list[dict]:
+    other = session.other_person or "listener"
+    system = PRACTICE_PROMPT.format(
+        other_person=other,
+        angle=ANGLES[session.round % len(ANGLES)].format(other=other),
+        situation=session.situation,
+        voice=VOICE,
+    ) + _speak_in(language)
+    for _ in range(TIP_ATTEMPTS):
+        result = await _ask(Practice, _messages(system, session, said))
+        if check_tip(result.quote, said):
+            break
+        log.warning("Tip did not quote the person; trying again")
+    else:
+        # No honest tip: answer in character and let them repeat the round.
+        return [{"role": "other", "text": result.reply}]
+
+    quote = result.quote.strip(" \"'“”‘’।.,")
+    tip = f"“{quote}” — {result.tip.strip(' {}')}"
+    session.round += 1
+    if session.round >= MAX_ROUNDS:
+        session.phase = "done"
+    _remember(session, said, f"{result.reply}\n[Tip given: {tip}]")
+    return [{"role": "other", "text": result.reply}, {"role": "tip", "text": tip}]
+
+
+async def take_turn(session: Session, said: str, language: str | None = None) -> list[dict]:
+    """Updates the session and returns what to show and speak."""
+    if session.phase == "intake":
+        return await _intake(session, said, language)
+    return await _practice(session, said, language)

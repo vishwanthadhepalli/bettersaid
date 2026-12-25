@@ -56,10 +56,19 @@ async def speech_to_text(audio: bytes, filename: str, content_type: str) -> tupl
     return data["transcript"].strip(), data.get("language_code")
 
 
-async def chat(messages: list[dict], reasoning_effort: str = "low") -> str:
+async def chat(
+    messages: list[dict], reasoning_effort: str = "low", schema: dict | None = None
+) -> str:
+    extra = {}
+    if schema:
+        extra["response_format"] = {
+            "type": "json_schema",
+            "json_schema": {"name": "answer", "schema": schema, "strict": True},
+        }
     data = await _post(
         "/v2/chat/completions",
         json={
+            **extra,
             "model": "sarvam-105b",
             "messages": messages,
             "reasoning_effort": reasoning_effort,

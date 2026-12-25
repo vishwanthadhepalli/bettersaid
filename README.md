@@ -8,7 +8,13 @@ Built with [Sarvam AI](https://docs.sarvam.ai) for the Sarvam Year-End Hackathon
 
 ## Status
 
-Work in progress. The voice loop works: you speak, it shows what it heard and answers aloud. Role-play, memory and deployment are not built yet.
+Work in progress. You can practise a conversation by voice:
+
+1. BetterSaid asks up to two questions about the situation.
+2. It plays the other person while you make your request.
+3. After each attempt you get one tip that quotes your own words, for up to three rounds.
+
+Memory and deployment are not built yet.
 
 ## Setup
 

@@ -2,10 +2,14 @@ import { useRef, useState } from "react";
 
 // Sarvam's limit is 30 s, so stop a little early.
 const MAX_MS = 29000;
+const MAX_ROUNDS = 3;
+
+const NEW_SESSION = { phase: "intake" };
 
 export default function App() {
   const [status, setStatus] = useState("idle"); // idle | starting | recording | thinking
   const [turns, setTurns] = useState([]);
+  const [session, setSession] = useState(NEW_SESSION);
   const [error, setError] = useState("");
   const [audioUrl, setAudioUrl] = useState("");
   const recorder = useRef(null);
@@ -45,7 +49,7 @@ export default function App() {
     setStatus("thinking");
     const form = new FormData();
     form.append("audio", blob, blob.type.includes("mp4") ? "speech.mp4" : "speech.webm");
-    form.append("history", JSON.stringify(turns));
+    form.append("session", JSON.stringify(session));
     try {
       const response = await fetch("/api/turn", { method: "POST", body: form });
       const data = await response.json().catch(() => ({}));
@@ -54,9 +58,10 @@ export default function App() {
       }
       setTurns((past) => [
         ...past,
-        { role: "user", content: data.transcript },
-        { role: "assistant", content: data.reply },
+        { role: "user", text: data.transcript },
+        ...data.messages.map((message) => ({ ...message, person: data.session.other_person })),
       ]);
+      setSession(data.session);
       const url = `data:audio/mpeg;base64,${data.audio}`;
       setAudioUrl(url);
       player.current.src = url;
@@ -69,6 +74,16 @@ export default function App() {
     }
   }
 
+  function startOver() {
+    player.current.pause();
+    setSession(NEW_SESSION);
+    setTurns([]);
+    setAudioUrl("");
+    setError("");
+  }
+
+  const names = { user: "You", coach: "BetterSaid", tip: "One tip" };
+  const busy = status !== "idle";
   const label = {
     idle: "Tap to speak",
     starting: "Starting…",
@@ -81,11 +96,18 @@ export default function App() {
       <h1>BetterSaid</h1>
       <p className="tagline">Got an important talk? Practise here first.</p>
 
+      {session.phase === "practice" && (
+        <p className="round">
+          Practice round {(session.round || 0) + 1} of {MAX_ROUNDS}. I am your{" "}
+          {session.other_person}.
+        </p>
+      )}
+
       <ul aria-live="polite">
         {turns.map((turn, index) => (
           <li key={index} className={turn.role}>
-            <strong>{turn.role === "user" ? "You" : "BetterSaid"}</strong>
-            {turn.content}
+            <strong>{names[turn.role] || `Your ${turn.person} (practice)`}</strong>
+            {turn.text}
           </li>
         ))}
       </ul>
@@ -93,13 +115,22 @@ export default function App() {
       {error && <p role="alert">{error}</p>}
       <audio ref={player} controls hidden={!audioUrl} />
 
-      <button
-        className={status}
-        onClick={status === "recording" ? stop : start}
-        disabled={status === "starting" || status === "thinking"}
-      >
-        {label}
-      </button>
+      {session.phase === "done" ? (
+        <p className="round">That was your third round. You are ready for the real talk.</p>
+      ) : (
+        <button
+          className={status}
+          onClick={status === "recording" ? stop : start}
+          disabled={status === "starting" || status === "thinking"}
+        >
+          {label}
+        </button>
+      )}
+      {turns.length > 0 && (
+        <button className="secondary" onClick={startOver} disabled={busy}>
+          Start over
+        </button>
+      )}
       <p className="note">Not legal or financial advice. Nothing is sent to anyone else.</p>
     </main>
   );
