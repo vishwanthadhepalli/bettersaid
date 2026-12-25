@@ -24,7 +24,7 @@ MAX_ROUNDS = 3
 MAX_QUESTIONS = 1
 # Used if the model forgets to ask anything.
 FALLBACK_QUESTION = {
-    "hi-IN": "कब और किस वजह से, यह बताएँगे?",
+    "hi-IN": "अच्छा, कब की बात है और किस वजह से?",
     "en-IN": "Can you tell me when this is, and why?",
 }
 MAX_HISTORY = 12
@@ -77,7 +77,13 @@ class Practice(BaseModel):
 
 
 VOICE = (
-    "Speak warmly and gently, like a supportive friend. Use the same language mix and script "
+    "Speak warmly and gently, like a supportive friend. Talk the way people really talk every "
+    "day: casual, colloquial, with common slang and fillers where they sound natural, and the "
+    "same regional flavour as the person. Never use classical, bookish or news-reader words. "
+    "In Hindi say amount, problem, role, please and plan, not राशि, समस्या, भूमिका, कृपया or "
+    "योजना. Do the same in other languages: everyday spoken forms, not written ones. Any "
+    "sentence you suggest they say must sound like something they would really say out loud. "
+    "No crude or insulting slang. Use the same language mix and script "
     "as the person. Do not guess the person's gender: avoid verb forms that assume it. Keep "
     "their own words for family and colleagues. Your words are spoken aloud, so use short plain sentences, no lists and "
     "no markdown. Address the person respectfully (आप in Hindi, never तुम). You never contact anyone, and you do not give legal or financial advice."
