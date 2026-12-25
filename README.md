@@ -80,7 +80,7 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:5173, tap **Tap to speak**, allow the microphone, and tap again when you finish. Recording stops by itself after 29 seconds.
+Open http://localhost:5173, tap the waves, allow the microphone and talk. BetterSaid notices when you stop, answers aloud and listens again. Tap the waves to finish your turn early or to skip its reply.
 
 Audio is sent to Sarvam to be transcribed. BetterSaid does not store it.
 

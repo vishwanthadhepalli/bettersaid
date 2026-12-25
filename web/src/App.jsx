@@ -1,21 +1,29 @@
 import { useEffect, useRef, useState } from "react";
 import { authHeaders } from "./auth.js";
+import { listen, play, unlock } from "./voice.js";
+import Wave from "./Wave.jsx";
 
-// Sarvam's limit is 30 s, so stop a little early.
-const MAX_MS = 29000;
 const MAX_ROUNDS = 3;
-
 const NEW_SESSION = { phase: "intake" };
 
 export default function App() {
-  const [status, setStatus] = useState("idle"); // idle | starting | recording | thinking
+  // idle | starting | listening | thinking | speaking
+  const [mode, setMode] = useState("idle");
   const [turns, setTurns] = useState([]);
   const [session, setSession] = useState(NEW_SESSION);
   const [error, setError] = useState("");
-  const [audioUrl, setAudioUrl] = useState("");
   const [memory, setMemory] = useState(null);
-  const recorder = useRef(null);
-  const player = useRef(null);
+  const latest = useRef(NEW_SESSION); // the conversation loop needs the newest session
+  const run = useRef(0); // changing this cancels the running conversation
+  const recording = useRef(null);
+  const playing = useRef(null);
+  const request = useRef(null);
+  const stage = useRef(null);
+
+  // Keep the newest line, usually the tip, on screen.
+  useEffect(() => {
+    stage.current.scrollTo({ top: stage.current.scrollHeight, behavior: "smooth" });
+  }, [turns, session.phase]);
 
   async function loadMemory() {
     try {
@@ -30,6 +38,96 @@ export default function App() {
     loadMemory();
   }, []);
 
+  function halt() {
+    run.current += 1;
+    recording.current?.stop(false);
+    playing.current?.stop();
+    request.current?.abort();
+    setMode("idle");
+  }
+
+  async function ask(blob) {
+    const form = new FormData();
+    form.append("audio", blob, blob.type.includes("mp4") ? "speech.mp4" : "speech.webm");
+    form.append("session", JSON.stringify(latest.current));
+    request.current = new AbortController();
+    const response = await fetch("/api/turn", {
+      method: "POST",
+      headers: await authHeaders(),
+      body: form,
+      signal: request.current.signal,
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(typeof data.detail === "string" ? data.detail : "");
+    if (!Array.isArray(data.messages) || !data.session) {
+      throw new Error("The server sent an unexpected reply. Restart it and try again.");
+    }
+    return data;
+  }
+
+  // Listen, think, speak, then listen again until the three rounds are done.
+  async function converse() {
+    const id = ++run.current;
+    const cancelled = () => id !== run.current;
+    setError("");
+    try {
+      while (!cancelled()) {
+        setMode("starting");
+        const mic = await listen();
+        if (cancelled()) return mic.stop(false);
+        recording.current = mic;
+        setMode("listening");
+        const blob = await mic.done;
+        if (cancelled()) return;
+        if (!blob) break; // nothing was said
+
+        setMode("thinking");
+        const data = await ask(blob);
+        if (cancelled()) return;
+        const rounds = latest.current.round || 0;
+        latest.current = data.session;
+        setSession(data.session);
+        setTurns((past) => [
+          ...past,
+          { role: "user", text: data.transcript },
+          ...data.messages.map((message) => ({ ...message, person: data.session.other_person })),
+        ]);
+        if (data.session.round > rounds) loadMemory();
+
+        const voice = await play(data.audio);
+        if (cancelled()) return voice.stop();
+        playing.current = voice;
+        setMode("speaking");
+        await voice.done;
+        if (data.session.phase === "done") break;
+      }
+    } catch (problem) {
+      if (cancelled()) return;
+      const blocked = ["NotAllowedError", "NotFoundError"].includes(problem.name);
+      setError(
+        blocked
+          ? "I could not use the microphone. Allow access and try again."
+          : problem.message || "Something went wrong. Please try again.",
+      );
+    }
+    if (!cancelled()) setMode("idle");
+  }
+
+  function tap() {
+    unlock();
+    if (mode === "idle") converse();
+    else if (mode === "listening") recording.current.stop();
+    else if (mode === "speaking") playing.current.stop(); // skip ahead and answer
+  }
+
+  function startOver() {
+    halt();
+    latest.current = NEW_SESSION;
+    setSession(NEW_SESSION);
+    setTurns([]);
+    setError("");
+  }
+
   async function forget() {
     if (!window.confirm("Delete everything BetterSaid remembers about you?")) return;
     try {
@@ -38,162 +136,122 @@ export default function App() {
         headers: await authHeaders(),
       });
       if (!response.ok) throw new Error();
-      startOver();
     } catch {
       setError("I could not delete your memory. Please try again.");
       return;
     }
+    startOver();
     loadMemory();
   }
 
-  async function start() {
-    setError("");
-    setStatus("starting");
-    player.current.pause();
-    let stream;
-    try {
-      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      const rec = new MediaRecorder(stream);
-      const chunks = [];
-      rec.ondataavailable = (event) => chunks.push(event.data);
-      const timer = setTimeout(() => rec.state === "recording" && rec.stop(), MAX_MS);
-      rec.onstop = () => {
-        clearTimeout(timer);
-        stream.getTracks().forEach((track) => track.stop());
-        send(new Blob(chunks, { type: rec.mimeType }));
-      };
-      rec.start();
-      recorder.current = rec;
-      setStatus("recording");
-    } catch {
-      stream?.getTracks().forEach((track) => track.stop());
-      setError("I could not use the microphone. Allow access and try again.");
-      setStatus("idle");
-    }
-  }
-
-  function stop() {
-    if (recorder.current?.state === "recording") recorder.current.stop();
-  }
-
-  async function send(blob) {
-    setStatus("thinking");
-    const form = new FormData();
-    form.append("audio", blob, blob.type.includes("mp4") ? "speech.mp4" : "speech.webm");
-    form.append("session", JSON.stringify(session));
-    try {
-      const headers = await authHeaders();
-      const response = await fetch("/api/turn", { method: "POST", headers, body: form });
-      const data = await response.json().catch(() => ({}));
-      if (!response.ok) {
-        throw new Error(typeof data.detail === "string" ? data.detail : "");
-      }
-      if (!Array.isArray(data.messages) || !data.session) {
-        throw new Error("The server sent an unexpected reply. Restart it and try again.");
-      }
-      setTurns((past) => [
-        ...past,
-        { role: "user", text: data.transcript },
-        ...data.messages.map((message) => ({ ...message, person: data.session.other_person })),
-      ]);
-      setSession(data.session);
-      if (data.session.round > (session.round || 0)) loadMemory();
-      const url = `data:audio/mpeg;base64,${data.audio}`;
-      setAudioUrl(url);
-      player.current.src = url;
-      // Some phones block autoplay; the visible player is the fallback.
-      player.current.play().catch(() => {});
-    } catch (problem) {
-      setError(problem.message || "Something went wrong. Please try again.");
-    } finally {
-      setStatus("idle");
-    }
-  }
-
-  function startOver() {
-    player.current.pause();
-    setSession(NEW_SESSION);
-    setTurns([]);
-    setAudioUrl("");
-    setError("");
-  }
-
-  const names = { user: "You", coach: "BetterSaid", tip: "One tip" };
-  const busy = status !== "idle";
-  const label = {
-    idle: "Tap to speak",
-    starting: "Starting…",
-    recording: "Tap to stop",
+  const done = session.phase === "done";
+  const lastSaid = turns.findLastIndex((turn) => turn.role === "user");
+  const you = turns[lastSaid];
+  const replies = turns.slice(lastSaid + 1);
+  const person = session.other_person || "other person";
+  const hint = {
+    idle: done ? "" : turns.length ? "Tap to carry on" : "Tap and tell me who you need to talk to",
+    starting: "One moment…",
+    listening: "Listening. Just stop talking when you’re done",
     thinking: "Thinking…",
-  }[status];
+    speaking: "Tap to skip",
+  }[mode];
 
   return (
-    <main>
-      <h1>BetterSaid</h1>
-      <p className="tagline">Got an important talk? Practise here first.</p>
-
-      {session.phase === "practice" && (
-        <p className="round">
-          Practice round {(session.round || 0) + 1} of {MAX_ROUNDS}. I am your{" "}
-          {session.other_person}.
-        </p>
-      )}
-
-      {turns.length === 0 && memory?.opening && <p className="opening">{memory.opening}</p>}
-
-      <ul aria-live="polite">
-        {turns.map((turn, index) => (
-          <li key={index} className={turn.role}>
-            <strong>{names[turn.role] || `Your ${turn.person} (practice)`}</strong>
-            {turn.text}
-          </li>
-        ))}
-      </ul>
-
-      {memory?.practised.length > 0 && (
-        <details>
-          <summary>What I remember</summary>
-          <ul>
-            {memory.practised.map((item, index) => (
-              <li key={index}>
-                {item.date}: {item.who}
-                {item.topic !== "other" && `, ${item.topic}`} ({item.rounds} of {MAX_ROUNDS} rounds)
-              </li>
-            ))}
-            {memory.habits.map((item) => (
-              <li key={item.habit}>
-                Habit: {item.habit} (seen {item.seen} times)
-              </li>
-            ))}
-          </ul>
-          <button className="secondary" onClick={forget} disabled={busy}>
-            Delete my memory
-          </button>
-        </details>
-      )}
-
-      <div className="controls">
-        {error && <p role="alert">{error}</p>}
-        <audio ref={player} controls hidden={!audioUrl} />
-
-        {session.phase === "done" ? (
-          <p className="round">That was your third round. You are ready for the real talk.</p>
-        ) : (
-          <button
-            className={status}
-            onClick={status === "recording" ? stop : start}
-            disabled={status === "starting" || status === "thinking"}
-          >
-            {label}
-          </button>
-        )}
+    <main className={mode}>
+      <header>
+        <h1>BetterSaid</h1>
         {turns.length > 0 && (
-          <button className="secondary" onClick={startOver} disabled={busy}>
+          <button className="link" onClick={startOver}>
             Start over
           </button>
         )}
-        <p className="note">Not legal or financial advice. Nothing is sent to anyone else.</p>
-      </div>
+      </header>
+
+      {session.phase === "practice" && (
+        <p className="round">
+          Round {(session.round || 0) + 1} of {MAX_ROUNDS} · I’m your {person}
+        </p>
+      )}
+
+      <section
+        ref={stage}
+        className={replies.some((turn) => turn.role === "tip") ? "stage compact" : "stage"}
+        aria-live="polite"
+      >
+        {turns.length === 0 && (
+          <>
+            <p className="big">Got an important talk? Practise here first.</p>
+            {memory?.opening && <p className="opening">{memory.opening}</p>}
+          </>
+        )}
+        {you && <p className="said">{you.text}</p>}
+        {replies.map((turn, index) =>
+          turn.role === "tip" ? (
+            <p key={index} className="tip">
+              <strong>One tip</strong>
+              {turn.text}
+            </p>
+          ) : (
+            <p key={index} className="big">
+              {turn.role === "other" && <strong>Your {turn.person}</strong>}
+              {turn.text}
+            </p>
+          ),
+        )}
+        {done && <p className="opening">That was your third round. You’re ready.</p>}
+      </section>
+
+      {error && <p role="alert">{error}</p>}
+
+      <button
+        className="orb"
+        onClick={done && mode === "idle" ? startOver : tap}
+        disabled={mode === "starting" || mode === "thinking"}
+        aria-label={done ? "Practise another talk" : hint}
+      >
+        <Wave mode={mode} />
+        {mode === "idle" && (
+          <span className="mic">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <rect x="9" y="3" width="6" height="11" rx="3" />
+              <path d="M5 11a7 7 0 0 0 14 0M12 18v3" />
+            </svg>
+          </span>
+        )}
+      </button>
+      <p className="hint">{done && mode === "idle" ? "Tap to practise another talk" : hint}</p>
+
+      <footer>
+        {mode !== "idle" && (
+          <button className="link" onClick={halt}>
+            End
+          </button>
+        )}
+        {memory?.practised.length > 0 && mode === "idle" && (
+          <details>
+            <summary>What I remember</summary>
+            <ul>
+              {memory.practised.map((item, index) => (
+                <li key={index}>
+                  {item.date}: {item.who}
+                  {item.topic !== "other" && `, ${item.topic}`} ({item.rounds} of {MAX_ROUNDS}{" "}
+                  rounds)
+                </li>
+              ))}
+              {memory.habits.map((item) => (
+                <li key={item.habit}>
+                  Habit: {item.habit} (seen {item.seen} times)
+                </li>
+              ))}
+            </ul>
+            <button className="link" onClick={forget}>
+              Delete my memory
+            </button>
+          </details>
+        )}
+        <p className="note">Not legal or financial advice. I never contact anyone for you.</p>
+      </footer>
     </main>
   );
 }

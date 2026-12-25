@@ -1,10 +1,9 @@
-/* "Script": a rehearsal script on white paper, with the tip marked in highlighter. */
+/* A voice-first screen: dark, one set of waves, captions for what was said. */
 :root {
-  --paper: #fff;
-  --ink: #141414;
-  --faded: #5c5c5c;
+  --night: #0d0c12;
+  --text: #f6f3ee;
+  --faded: #a7a2b3;
   --highlight: #ffe066;
-  --stop: #b3261e;
   /* Each script picks the first family that has its letters. */
   --serif: "Tiro Devanagari Hindi", "Tiro Tamil", "Tiro Telugu", "Tiro Kannada", "Tiro Bangla",
     "Tiro Gurmukhi", "Noto Serif Malayalam", "Noto Serif Gujarati", "Noto Serif Oriya", serif;
@@ -12,53 +11,67 @@
 
 body {
   margin: 0;
-  background: var(--paper);
-  color: var(--ink);
+  background: var(--night);
+  color: var(--text);
   font-family: var(--serif);
-  font-size: 1.0625rem;
-  line-height: 1.55;
+  line-height: 1.5;
 }
 
 main {
   display: flex;
   flex-direction: column;
   box-sizing: border-box;
-  max-width: 32rem;
-  min-height: 100dvh;
+  max-width: 34rem;
+  height: 100dvh;
   margin: 0 auto;
-  padding: 1.5rem 1.25rem 0;
+  padding: 1rem 1.25rem 0.75rem;
+  text-align: center;
+}
+
+header {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
 }
 
 h1 {
   margin: 0;
-  font-size: 2.5rem;
+  font-size: 1.5rem;
   font-style: italic;
   font-weight: 400;
-  line-height: 1.15;
-}
-
-.tagline {
-  margin: 0.25rem 0 1.25rem;
 }
 
 .round {
-  margin: 0 0 1.25rem;
-  padding: 0.4rem 0;
-  border-block: 1px solid var(--ink);
-  font-size: 0.95rem;
+  margin: 0.5rem 0 0;
+  color: var(--highlight);
 }
 
-ul {
-  list-style: none;
-  margin: 0;
-  padding: 0;
+/* Captions scroll if they are long, so the waves never leave the screen. */
+.stage {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: safe center;
+  overflow-y: auto;
 }
 
-li {
-  margin-bottom: 1.25rem;
+.big {
+  font-size: 1.5rem;
 }
 
-li strong {
+.said,
+.opening,
+.hint,
+.note {
+  color: var(--faded);
+}
+
+.opening {
+  font-style: italic;
+}
+
+strong {
   display: block;
   font-size: 0.75rem;
   font-weight: 400;
@@ -67,87 +80,109 @@ li strong {
   color: var(--faded);
 }
 
-li.tip {
-  padding: 0.75rem;
+.tip {
+  padding: 0.75rem 1rem;
+  border-radius: 1rem;
   background: var(--highlight);
+  color: #141414;
+  font-size: 1.15rem;
 }
 
-li.tip strong {
-  color: var(--ink);
-}
-
-.opening {
-  margin: 0 0 1.25rem;
-  font-style: italic;
-}
-
-details {
-  margin-bottom: 1rem;
-  font-size: 0.95rem;
-}
-
-details li {
-  margin: 0.5rem 0 0;
-}
-
-.controls {
-  position: sticky;
-  bottom: 0;
-  margin-top: auto;
-  padding: 0.75rem 0 1rem;
-  background: var(--paper);
-}
-
-.controls .round {
-  margin: 0;
-}
-
-audio {
-  width: 100%;
-  margin-bottom: 0.5rem;
+.tip strong {
+  color: #141414;
 }
 
 button {
-  width: 100%;
-  padding: 1rem;
-  border: 2px solid var(--ink);
-  background: var(--ink);
-  color: var(--paper);
+  border: 0;
+  background: transparent;
+  color: inherit;
   font: inherit;
   cursor: pointer;
 }
 
-button:focus-visible {
-  outline: 3px solid var(--ink);
-  outline-offset: 3px;
-}
-
-button.recording {
-  border-color: var(--stop);
-  background: var(--stop);
-}
-
-button.secondary {
-  margin-top: 0.5rem;
-  padding: 0.6rem;
-  border-color: transparent;
-  background: transparent;
-  color: var(--ink);
-  text-decoration: underline;
-}
-
 button:disabled {
-  opacity: 0.55;
   cursor: default;
 }
 
+button:focus-visible {
+  outline: 2px solid var(--highlight);
+  outline-offset: 2px;
+  border-radius: 0.5rem;
+}
+
+.orb {
+  position: relative;
+  width: 100%;
+  height: 9rem;
+  flex: none;
+  padding: 0;
+}
+
+.wave {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.mic {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  display: grid;
+  place-items: center;
+  width: 4.5rem;
+  height: 4.5rem;
+  border-radius: 50%;
+  background: var(--highlight);
+}
+
+.mic svg {
+  width: 2rem;
+  height: 2rem;
+  fill: none;
+  stroke: #141414;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+}
+
+/* With a tip on screen, make room for it. */
+.compact .big,
+.compact .tip {
+  margin: 0.5rem 0;
+  font-size: 1.05rem;
+}
+
+.compact .said {
+  margin: 0.25rem 0;
+  font-size: 0.9rem;
+}
+
+.hint {
+  min-height: 1.5em;
+  margin: 0.25rem 0;
+}
+
+.link {
+  text-decoration: underline;
+  color: var(--faded);
+}
+
+details {
+  font-size: 0.9rem;
+  max-height: 30vh;
+  overflow-y: auto;
+}
+
+details ul {
+  list-style: none;
+  padding: 0;
+}
+
 [role="alert"] {
-  color: var(--stop);
+  color: #ff8f85;
 }
 
 .note {
-  margin: 0.5rem 0 0;
-  font-size: 0.8rem;
-  text-align: center;
-  color: var(--faded);
+  margin: 0.25rem 0 0;
+  font-size: 0.75rem;
 }
