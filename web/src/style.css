@@ -1,86 +1,139 @@
+/* "Script": a rehearsal script on white paper, with the tip marked in highlighter. */
+:root {
+  --paper: #fff;
+  --ink: #141414;
+  --faded: #5c5c5c;
+  --highlight: #ffe066;
+  --stop: #b3261e;
+  /* Each script picks the first family that has its letters. */
+  --serif: "Tiro Devanagari Hindi", "Tiro Tamil", "Tiro Telugu", "Tiro Kannada", "Tiro Bangla",
+    "Tiro Gurmukhi", "Noto Serif Malayalam", "Noto Serif Gujarati", "Noto Serif Oriya", serif;
+}
+
 body {
   margin: 0;
-  font-family: system-ui, sans-serif;
-  background: #faf7f2;
-  color: #1f1b16;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--serif);
+  font-size: 1.0625rem;
+  line-height: 1.55;
 }
 
 main {
-  max-width: 30rem;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  max-width: 32rem;
+  min-height: 100dvh;
   margin: 0 auto;
-  padding: 1.5rem 1rem;
-  text-align: center;
+  padding: 1.5rem 1.25rem 0;
+}
+
+h1 {
+  margin: 0;
+  font-size: 2.5rem;
+  font-style: italic;
+  font-weight: 400;
+  line-height: 1.15;
+}
+
+.tagline {
+  margin: 0.25rem 0 1.25rem;
+}
+
+.round {
+  margin: 0 0 1.25rem;
+  padding: 0.4rem 0;
+  border-block: 1px solid var(--ink);
+  font-size: 0.95rem;
 }
 
 ul {
   list-style: none;
+  margin: 0;
   padding: 0;
-  text-align: left;
 }
 
 li {
-  background: #fff;
-  border-radius: 0.75rem;
-  padding: 0.75rem 1rem;
-  margin-bottom: 0.5rem;
-}
-
-li.user {
-  background: #efe7da;
+  margin-bottom: 1.25rem;
 }
 
 li strong {
   display: block;
-  font-size: 0.8rem;
+  font-size: 0.75rem;
+  font-weight: 400;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--faded);
+}
+
+li.tip {
+  padding: 0.75rem;
+  background: var(--highlight);
+}
+
+li.tip strong {
+  color: var(--ink);
+}
+
+.controls {
+  position: sticky;
+  bottom: 0;
+  margin-top: auto;
+  padding: 0.75rem 0 1rem;
+  background: var(--paper);
+}
+
+.controls .round {
+  margin: 0;
 }
 
 audio {
   width: 100%;
+  margin-bottom: 0.5rem;
 }
 
 button {
   width: 100%;
-  margin-top: 1rem;
-  padding: 1.25rem;
-  font-size: 1.1rem;
-  border: 0;
-  border-radius: 999px;
-  background: #1f5f4a;
-  color: #fff;
+  padding: 1rem;
+  border: 2px solid var(--ink);
+  background: var(--ink);
+  color: var(--paper);
+  font: inherit;
+  cursor: pointer;
+}
+
+button:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 3px;
 }
 
 button.recording {
-  background: #b23a2f;
+  border-color: var(--stop);
+  background: var(--stop);
 }
 
 button.secondary {
-  padding: 0.75rem;
-  font-size: 1rem;
+  margin-top: 0.5rem;
+  padding: 0.6rem;
+  border-color: transparent;
   background: transparent;
-  color: #1f5f4a;
-}
-
-li.other {
-  background: #e7eef5;
-}
-
-li.tip {
-  border: 2px solid #1f5f4a;
-}
-
-.round {
-  font-weight: 600;
+  color: var(--ink);
+  text-decoration: underline;
 }
 
 button:disabled {
-  opacity: 0.6;
+  opacity: 0.55;
+  cursor: default;
 }
 
 [role="alert"] {
-  color: #b23a2f;
+  color: var(--stop);
 }
 
 .note {
+  margin: 0.5rem 0 0;
   font-size: 0.8rem;
-  color: #6b6257;
+  text-align: center;
+  color: var(--faded);
 }

@@ -112,26 +112,28 @@ export default function App() {
         ))}
       </ul>
 
-      {error && <p role="alert">{error}</p>}
-      <audio ref={player} controls hidden={!audioUrl} />
+      <div className="controls">
+        {error && <p role="alert">{error}</p>}
+        <audio ref={player} controls hidden={!audioUrl} />
 
-      {session.phase === "done" ? (
-        <p className="round">That was your third round. You are ready for the real talk.</p>
-      ) : (
-        <button
-          className={status}
-          onClick={status === "recording" ? stop : start}
-          disabled={status === "starting" || status === "thinking"}
-        >
-          {label}
-        </button>
-      )}
-      {turns.length > 0 && (
-        <button className="secondary" onClick={startOver} disabled={busy}>
-          Start over
-        </button>
-      )}
-      <p className="note">Not legal or financial advice. Nothing is sent to anyone else.</p>
+        {session.phase === "done" ? (
+          <p className="round">That was your third round. You are ready for the real talk.</p>
+        ) : (
+          <button
+            className={status}
+            onClick={status === "recording" ? stop : start}
+            disabled={status === "starting" || status === "thinking"}
+          >
+            {label}
+          </button>
+        )}
+        {turns.length > 0 && (
+          <button className="secondary" onClick={startOver} disabled={busy}>
+            Start over
+          </button>
+        )}
+        <p className="note">Not legal or financial advice. Nothing is sent to anyone else.</p>
+      </div>
     </main>
   );
 }
