@@ -112,6 +112,16 @@ def test_chosen_worry_is_practised_first(fake):
     assert "Who covers?" in fake["calls"][0][0]["content"]
 
 
+def test_a_turn_without_a_question_gets_one(fake):
+    fake["answers"] = [{**ASK, "say": "I see."}]
+    assert post().json()["messages"][0]["text"] == agent.FALLBACK_QUESTION["en-IN"]
+
+
+def test_unknown_roles_are_asked_first(fake):
+    fake["answers"] = [{**ASK, "say": "I see.", "my_role": ""}]
+    assert post().json()["messages"][0]["text"] == agent.ROLE_QUESTION["en-IN"]
+
+
 def test_garbled_reply_is_retried(fake):
     fake["answers"] = ['{"ready": fal', json.dumps(ASK) + " }"]
     assert post().status_code == 200
