@@ -87,6 +87,12 @@ def test_questions_are_capped(fake):
     assert body["session"]["phase"] == "practice"
 
 
+def test_a_turn_without_a_question_gets_one(fake):
+    fake["answers"] = [{**ASK, "say": "I see."}]
+    said = post().json()["messages"][0]["text"]
+    assert said == f"I see. {agent.FALLBACK_QUESTION['en-IN']}"
+
+
 def test_practice_gives_reply_and_one_tip(fake):
     fake["answers"] = [GOOD]
     body = post(practising()).json()
@@ -94,6 +100,12 @@ def test_practice_gives_reply_and_one_tip(fake):
     assert body["session"]["round"] == 1
     assert body["messages"][1]["text"] == f"“{GOOD['quote']}” — {GOOD['tip']}"
     assert GOOD["reply"] in fake["spoken"] and GOOD["tip"] in fake["spoken"]
+
+
+def test_repeated_quote_is_dropped_from_the_tip(fake):
+    fake["answers"] = [{**GOOD, "tip": "Sorry to trouble you. Start with the dates."}]
+    tip = post(practising()).json()["messages"][1]["text"]
+    assert tip == "“sorry to trouble you” — Start with the dates."
 
 
 def test_made_up_quote_is_retried_then_dropped(fake):

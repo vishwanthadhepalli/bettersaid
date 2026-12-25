@@ -14,7 +14,7 @@ from typing import Literal
 HABIT_THRESHOLD = 3
 
 OtherKind = Literal["manager", "landlord", "bank", "family", "other"]
-Topic = Literal["leave", "pay", "rent", "loan", "other"]
+Topic = Literal["leave", "pay", "rent", "deposit", "loan", "other"]
 Habit = Literal[
     "none", "needless_apology", "vague_ask", "over_explaining", "no_option", "missed_concern"
 ]
@@ -29,6 +29,7 @@ WORDS = {
         "leave": "leave",
         "pay": "pay",
         "rent": "rent",
+        "deposit": "your deposit",
         "loan": "a loan",
         "needless_apology": "apologising when you need not",
         "vague_ask": "not saying exactly what you want",
@@ -45,6 +46,7 @@ WORDS = {
         "leave": "leave",
         "pay": "salary",
         "rent": "rent",
+        "deposit": "deposit",
         "loan": "loan",
         "needless_apology": "बिना ज़रूरत माफ़ी माँगना",
         "vague_ask": "साफ़ न बताना कि आपको क्या चाहिए",

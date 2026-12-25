@@ -21,7 +21,12 @@ LANGUAGES = {
     "pa-IN": "Punjabi", "ta-IN": "Tamil", "te-IN": "Telugu",
 }  # fmt: skip
 MAX_ROUNDS = 3
-MAX_QUESTIONS = 2
+MAX_QUESTIONS = 1
+# Used if the model forgets to ask anything.
+FALLBACK_QUESTION = {
+    "hi-IN": "कब और किस वजह से, यह बताएँगे?",
+    "en-IN": "Can you tell me when this is, and why?",
+}
 MAX_HISTORY = 12
 TIP_ATTEMPTS = 2
 # One angle per round, so the tips do not repeat each other.
@@ -88,14 +93,15 @@ such as their reason.
 
 Return JSON:
 - ready: true once you know enough to role-play the other person.
-- say: if not ready, one short question, after briefly acknowledging what they said.
+- say: if not ready, one short question, after briefly acknowledging what they said. It must
+  end with a question mark.
   If ready, tell them you will now play the other person and invite them to begin. Do not
   write their lines for them.
 - other_person: their role only, such as "manager" or "landlord", never a name.
 - situation: a short summary in English of what you know. Never include a person's name;
   write "a colleague" or "a relative" instead.
 - other_kind: which of the listed kinds the other person is.
-- topic: which of the listed topics the talk is about."""
+- topic: which of the listed topics the talk is about. Use deposit for a security deposit."""
 
 PRACTICE_PROMPT = """You are BetterSaid, running a practice conversation.
 The person is rehearsing with you. You play their {other_person}.
@@ -113,7 +119,8 @@ Return JSON:
   mix and script as the person's latest message. This round's angle is {angle}.
   Say what to change and give a better sentence that is clearly different from what they
   said. Only mention apologising if their latest message actually apologises. Use only facts
-  they have told you; never invent any. Do not call the person Sir or Madam.
+  they have told you; never invent any. Do not call the person Sir or Madam. You are the coach now, so call the other person "your {other_person}" and never "I"
+  or "me". Never suggest giving up money, time off or rights the person is owed.
 - habit: a weakness that is clearly present in the latest message: needless_apology,
   vague_ask, over_explaining, no_option (only demands), missed_concern (ignored the worry
   just raised). Use none if nothing is clearly present."""
@@ -173,6 +180,9 @@ async def _intake(session: Session, said: str, language: str | None) -> list[dic
     if last_chance:
         prompt += "\n\nYou have asked enough questions. Set ready to true."
     result = await _ask(Intake, _messages(prompt, session, said))
+    if not (result.ready or last_chance) and "?" not in result.say:
+        fallback = FALLBACK_QUESTION.get(language or "", FALLBACK_QUESTION["en-IN"])
+        result.say = f"{result.say} {fallback}"
     _remember(session, said, result.say)
     session.other_person = result.other_person[:200]
     session.situation = result.situation[:2000]
@@ -203,7 +213,12 @@ async def _practice(session: Session, said: str, language: str | None) -> list[d
         return [{"role": "other", "text": result.reply}]
 
     quote = result.quote.strip(" \"'“”‘’।.,")
-    tip = f"“{quote}” — {result.tip.strip(' {}')}"
+    advice = result.tip.strip(" {}")
+    # The quote is already shown, so drop it if the model repeats it at the start.
+    repeat = advice.lstrip(" \"'“‘")
+    if repeat.casefold().startswith(quote.casefold()):
+        advice = repeat[len(quote) :].lstrip(" \"'”’।.,?!:—-")
+    tip = f"“{quote}” — {advice}"
     session.round += 1
     if session.round >= MAX_ROUNDS:
         session.phase = "done"
